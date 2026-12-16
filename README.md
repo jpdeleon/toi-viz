@@ -24,3 +24,16 @@ TOI visualization plots
 - flask
 - ~~streamlit~~ does not output static html
 
+
+## Rebuild the Pages chart
+
+The explorer reads `assets/sky.json`, generated with Altair 6.4.0. Rebuild the
+specification from the current catalog using Python 3.11 or newer and uv.
+
+```sh
+uv run scripts/build_explorer.py assets/sky.json assets/sky.json
+```
+
+To import a new Perren notebook export, pass its standalone HTML file with
+embedded data as the first argument. The published layers use the same catalog
+snapshot as the previous Pages plot.
