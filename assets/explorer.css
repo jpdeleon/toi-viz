@@ -206,7 +206,7 @@ button:not(:disabled):hover { border-color: var(--center); }
 
 .object-tooltip {
   position: fixed;
-  z-index: 100;
+  z-index: 1100;
   width: min(21rem, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
   overflow: auto;
