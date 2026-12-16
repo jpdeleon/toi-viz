@@ -117,16 +117,56 @@ main { padding: clamp(12px, 2.5vw, 32px); }
   border-bottom: 1px solid var(--line);
 }
 
-.search { flex: 1 1 16rem; min-width: 0; }
+.catalog-filter-panel { width: 100%; }
+.catalog-filter-panel summary {
+  color: var(--center);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
 
-.search > label, .frame-control > label {
+.catalog-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin-top: 9px;
+}
+
+.filter-group {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.filter-group legend {
+  padding: 0 6px;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.search { flex: 1.3 1 9rem; min-width: 0; }
+.filter-field { flex: 1 1 7rem; min-width: 0; }
+.disposition-field { flex-basis: 9rem; }
+
+.search > label, .filter-field > label, .frame-control > label {
   display: block;
   margin-bottom: 5px;
   font-size: 0.875rem;
   font-weight: 650;
 }
 
-.search-row, .navigation, .layers, .layers > * {
+.navigation, .layers, .layers > * {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -134,7 +174,7 @@ main { padding: clamp(12px, 2.5vw, 32px); }
 
 input, select, button { font: inherit; }
 
-input[type="search"], select, button {
+input[type="search"], input[type="number"], select, button {
   min-height: 40px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -142,8 +182,7 @@ input[type="search"], select, button {
   color: var(--text);
 }
 
-input[type="search"] {
-  flex: 1;
+input[type="search"], input[type="number"], .filter-field select {
   width: 100%;
   min-width: 0;
   padding: 6px 10px;
@@ -205,8 +244,8 @@ button:not(:disabled):hover { border-color: var(--center); }
 #sky-plot {
   display: block;
   width: 100%;
-  height: max(350px, calc(100vh - 245px));
-  height: max(350px, calc(100dvh - 245px));
+  height: max(350px, calc(100vh - 380px));
+  height: max(350px, calc(100dvh - 380px));
 }
 
 .object-tooltip {
@@ -249,6 +288,11 @@ button:not(:disabled):hover { border-color: var(--center); }
   border-radius: 4px;
   background: var(--control);
   font-variant-numeric: tabular-nums;
+}
+
+.explorer:has(.catalog-filter-panel:not([open])) #sky-plot {
+  height: max(350px, calc(100vh - 260px));
+  height: max(350px, calc(100dvh - 260px));
 }
 
 .object-equatorial-coordinates {
@@ -305,6 +349,66 @@ button:not(:disabled):hover { border-color: var(--center); }
   border-top: 1px solid var(--line);
   color: var(--secondary);
 }
+
+.toi-catalog {
+  margin-top: clamp(24px, 4vw, 48px);
+  scroll-margin-top: 16px;
+}
+
+.catalog-header, .catalog-links, .table-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.catalog-header, .table-pagination { justify-content: space-between; }
+.catalog-header h2 {
+  margin: 0;
+  font: 400 clamp(1.6rem, 3vw, 2.4rem)/1.15 Georgia, serif;
+}
+
+.catalog-header p, .toi-result-summary {
+  margin: 6px 0 0;
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+
+.catalog-links a, .toi-table a {
+  color: var(--center);
+  text-underline-offset: 3px;
+}
+
+.toi-result-summary { margin: 14px 0 8px; }
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.toi-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.toi-table th, .toi-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.toi-table thead { background: var(--control); }
+.toi-table tbody th { font-weight: 600; }
+.toi-table tbody tr:last-child > * { border-bottom: 0; }
+.toi-table .numeric { text-align: end; }
+.table-disposition-code { display: none; }
+.toi-table .empty-results { white-space: normal; color: var(--secondary); }
+.table-pagination { margin-top: 10px; color: var(--secondary); font-size: 0.875rem; }
 
 .cluster-diagnostics { margin-top: clamp(24px, 4vw, 48px); scroll-margin-top: 16px; }
 .diagnostics-header { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
@@ -363,6 +467,7 @@ button:not(:disabled):hover { border-color: var(--center); }
 #vg-tooltip-element.vg-tooltip td.key { color: var(--secondary); }
 
 @media (max-width: 840px) {
+  .catalog-filters { grid-template-columns: minmax(0, 1fr); }
   .diagnostics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -394,11 +499,24 @@ button:not(:disabled):hover { border-color: var(--center); }
   .page-header p { grid-area: 2 / 1 / 3 / -1; margin: 0; }
   .theme-switch { grid-area: 1 / 2; padding-inline: 8px; font-size: 0.8125rem; }
   .controls { gap: 10px 16px; }
-  .search { flex-basis: 100%; }
+  .filter-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .navigation { flex-wrap: wrap; min-width: 0; }
+  .navigation button { padding-inline: 8px; font-size: 0.875rem; }
+  .toi-table th, .toi-table td { padding-inline: 8px; }
+  .table-disposition-code { display: inline; }
+  .table-disposition-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .search { grid-column: 1 / -1; }
   .frame-control { flex: 1 1 12rem; }
   .layers { min-height: 28px; }
-  #sky-plot {
-    height: max(350px, calc(100vh - 330px));
-    height: max(350px, calc(100dvh - 330px));
+  #sky-plot, .explorer:has(.catalog-filter-panel:not([open])) #sky-plot {
+    height: max(350px, calc(100vh - 370px));
+    height: max(350px, calc(100dvh - 370px));
   }
 }

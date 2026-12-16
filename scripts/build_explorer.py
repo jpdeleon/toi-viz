@@ -5,7 +5,9 @@
 """Build the Pages chart from a Perren HTML export or the published chart JSON."""
 
 import argparse
+import csv
 import json
+import math
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -74,6 +76,61 @@ def read_datasets(source):
             for row in centers
         ],
     }
+
+
+def read_toi_csv(source):
+    """Normalize the public ExoFOP TOI export for the browser."""
+    columns = {
+        "ra": "RA",
+        "dec": "Dec",
+        "toi": "TOI",
+        "distance": "Stellar Distance (pc)",
+        "pm_ra": "PM RA (mas/yr)",
+        "pm_dec": "PM Dec (mas/yr)",
+        "tess_mag": "TESS Mag",
+        "period": "Period (days)",
+    }
+
+    def number(value):
+        if not value.strip():
+            return None
+        result = float(value)
+        return result if math.isfinite(result) else None
+
+    with source.open(encoding="utf-8-sig", newline="") as file:
+        targets = []
+        seen = set()
+        for line, row in enumerate(csv.DictReader(file), start=2):
+            target = {key: number(row[column]) for key, column in columns.items()}
+            toi, ra, dec = (target[key] for key in ("toi", "ra", "dec"))
+            tic = row["TIC ID"].strip()
+            if (
+                toi is None or toi in seen or not tic.isdigit()
+                or ra is None or not 0 <= ra < 360
+                or dec is None or not -90 <= dec <= 90
+            ):
+                raise ValueError(f"Invalid or duplicate TOI on CSV line {line}")
+            seen.add(toi)
+            if target["period"] == 9999:
+                target["period"] = None
+            target.update(
+                tic=tic,
+                disposition=row["TFOPWG Disposition"].strip(),
+                modified=row["Date Modified"].strip(),
+                comments=row["Comments"].strip(),
+                url=f"https://exofop.ipac.caltech.edu/tess/target.php?id={tic}",
+            )
+            targets.append(target)
+    if not targets:
+        raise ValueError("The ExoFOP CSV contains no TOIs")
+    return sorted(targets, key=lambda row: row["toi"])
+
+
+def write_json(destination, data):
+    destination.write_text(
+        json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
 
 
 def coordinate_frames():
@@ -243,9 +300,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--toi-csv", type=Path, help="Replace TOIs with an ExoFOP CSV export")
+    parser.add_argument("--targets-output", type=Path, help="Write the TOI data to a separate JSON asset")
     args = parser.parse_args()
-    spec = build_chart(read_datasets(args.source)).to_dict()
-    args.output.write_text(
-        json.dumps(spec, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    datasets = read_datasets(args.source)
+    if args.toi_csv:
+        datasets["targets"] = read_toi_csv(args.toi_csv)
+    if not datasets["targets"]:
+        parser.error("Provide --toi-csv when rebuilding from a split Pages chart")
+    if args.targets_output:
+        write_json(args.targets_output, datasets["targets"])
+        datasets["targets"] = []
+    write_json(args.output, build_chart(datasets).to_dict())

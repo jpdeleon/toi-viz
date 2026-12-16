@@ -1,7 +1,16 @@
 import {createClusterDiagnostics} from "./cluster-diagnostics.js?v=diagnostics";
+import {createToiCatalog, dispositionLabel} from "./toi-catalog.js?v=filters";
 
 const controls = document.querySelector("#controls");
 const search = document.querySelector("#cluster-search");
+const minMembers = document.querySelector("#min-members");
+const maxDistance = document.querySelector("#max-cluster-distance");
+const filterPanel = document.querySelector("#catalog-filter-panel");
+if (matchMedia("(max-width: 650px)").matches) filterPanel.open = false;
+document.querySelector("#edit-toi-filters").addEventListener("click", () => {
+  filterPanel.open = true;
+});
+const fitTois = document.querySelector("#fit-tois");
 const frameSelect = document.querySelector("#sky-frame");
 const suggestions = document.querySelector("#cluster-names");
 const clear = document.querySelector("#clear-search");
@@ -88,6 +97,9 @@ function createTooltip(currentFrame) {
       Number.isFinite(value) ? `${decimal.format(value)}${unit ? ` ${unit}` : ""}` : null;
     const fields = [
       ["TIC ID", datum.tic],
+      ["Disposition", isTarget ? dispositionLabel(datum.disposition) : null],
+      ["TESS magnitude", numeric(datum.tess_mag)],
+      ["Orbital period", numeric(datum.period, "days")],
       ["Gaia DR3 ID", datum.gaia],
       ["Distance", numeric(datum.distance, "pc")],
       ["Proper motion RA", numeric(datum.pm_ra, "mas/yr")],
@@ -180,29 +192,38 @@ function searchKey(text) {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
-function projectDatasets(datasets, frame) {
-  // Keep the ICRS source untouched by Vega's dataflow and tuple identifiers.
+function projectRows(rows, frame) {
+  // Copy the ICRS source before Vega assigns dataflow tuple identifiers.
   const west = frame.longitudeDomain[0];
+  return rows.map(row => {
+    if (!frame.rotation || !Number.isFinite(row.ra) || !Number.isFinite(row.dec)) {
+      return {...row};
+    }
+    const ra = row.ra * radians;
+    const dec = row.dec * radians;
+    const x = Math.cos(dec) * Math.cos(ra);
+    const y = Math.cos(dec) * Math.sin(ra);
+    const z = Math.sin(dec);
+    const [u, v, w] = frame.rotation.map(([a, b, c]) => a * x + b * y + c * z);
+    const longitude = Math.atan2(v, u) / radians;
+    return {
+      ...row,
+      longitude: (longitude - west + 360) % 360 + west,
+      latitude: Math.atan2(w, Math.hypot(u, v)) / radians,
+    };
+  });
+}
+
+function projectDatasets(datasets, frame) {
   return Object.fromEntries(Object.entries(datasets).map(([name, rows]) => [
-    name,
-    rows.map(row => {
-      if (!frame.rotation || !Number.isFinite(row.ra) || !Number.isFinite(row.dec)) {
-        return {...row};
-      }
-      const ra = row.ra * radians;
-      const dec = row.dec * radians;
-      const x = Math.cos(dec) * Math.cos(ra);
-      const y = Math.cos(dec) * Math.sin(ra);
-      const z = Math.sin(dec);
-      const [u, v, w] = frame.rotation.map(([a, b, c]) => a * x + b * y + c * z);
-      const longitude = Math.atan2(v, u) / radians;
-      return {
-        ...row,
-        longitude: (longitude - west + 360) % 360 + west,
-        latitude: Math.atan2(w, Math.hypot(u, v)) / radians,
-      };
-    }),
+    name, projectRows(rows, frame),
   ]));
+}
+
+function expandBounds(bounds, value) {
+  if (!Number.isFinite(value)) return;
+  bounds[0] = Math.min(bounds[0], value);
+  bounds[1] = Math.max(bounds[1], value);
 }
 
 function clusterCatalog({centers, members}) {
@@ -220,12 +241,10 @@ function clusterCatalog({centers, members}) {
       latitude: row.latitude ?? row.dec,
     };
     for (const [axis, value] of Object.entries(coordinates)) {
-      if (Number.isFinite(value)) {
-        cluster[axis][0] = Math.min(cluster[axis][0], value);
-        cluster[axis][1] = Math.max(cluster[axis][1], value);
-      }
+      expandBounds(cluster[axis], value);
     }
   }
+  for (const row of centers) catalog.get(row.name).distance = row.distance;
   for (const row of members) catalog.get(row.name).members++;
   return [...catalog.values()].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, {numeric: true}));
@@ -247,13 +266,20 @@ function zoomDomain(domain, factor, full) {
   return [start, start + span];
 }
 
+async function loadJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
+  return response.json();
+}
+
 async function startExplorer() {
-  const response = await fetch("assets/sky.json?v=diagnostics");
-  if (!response.ok) throw new Error(`Chart request failed (${response.status})`);
-  const spec = await response.json();
+  const [spec, targets] = await Promise.all([
+    loadJson("assets/sky.json?v=filters"),
+    loadJson("assets/targets.json?v=filters"),
+  ]);
   const palette = spec.params.find(parameter => parameter.name === "skyPalette");
   palette.value = currentPalette();
-  const sourceDatasets = spec.datasets;
+  const sourceDatasets = {...spec.datasets, targets};
   const frames = spec.usermeta.frames;
   const diagnostics = createClusterDiagnostics(
     sourceDatasets.members, frames.galactic.rotation, currentPalette,
@@ -305,6 +331,9 @@ async function startExplorer() {
   applyChartTheme();
 
   let selected = [];
+  let matchingTois = targets;
+  let projectedTois = spec.datasets.targets;
+  let clusterFiltersActive = false;
   let updateTimer;
 
   function setDomain(longitude, latitude) {
@@ -323,37 +352,59 @@ async function startExplorer() {
     view.runAsync().catch(showError);
   }
 
-  function updateSearch() {
-    const text = search.value.trim();
-    const query = searchKey(text);
-    const exact = catalog.filter(cluster => cluster.key === query);
-    const partial = query ? catalog.filter(cluster => cluster.key.includes(query)) : [];
-    selected = exact.length ? exact : partial;
-    view.signal("selectedClusters", text ? selected.map(cluster => cluster.name) : null);
-    clear.disabled = !search.value;
-
-    if (!text) {
-      status.textContent = `All sky · ${count.format(catalog.length)} clusters · ${count.format(spec.datasets.targets.length)} TESS targets`;
+  function updateStatus() {
+    let clusterMessage;
+    if (!clusterFiltersActive) {
+      clusterMessage = `All sky · ${count.format(catalog.length)} clusters`;
     } else if (!selected.length) {
-      status.textContent = "No matching clusters. Try a different name.";
+      clusterMessage = "No matching clusters";
     } else {
       const stars = selected.reduce((total, cluster) => total + cluster.members, 0);
       const label = selected.length === 1 ? selected[0].name : `${count.format(selected.length)} matching clusters`;
-      status.textContent = `${label} · ${count.format(stars)} ${stars === 1 ? "member" : "members"}`;
+      clusterMessage = `${label} · ${count.format(stars)} ${stars === 1 ? "member" : "members"}`;
     }
+    const toiMessage = targetsToggle.checked
+      ? `${count.format(matchingTois.length)} TESS targets`
+      : "TESS targets hidden";
+    status.textContent = `${clusterMessage} · ${toiMessage}`;
+    fitTois.disabled = !targetsToggle.checked || !matchingTois.length;
+  }
 
+  function updateSearch() {
+    window.clearTimeout(updateTimer);
+    const text = search.value.trim();
+    const query = searchKey(text);
+    const minimum = minMembers.valueAsNumber;
+    const maximum = maxDistance.valueAsNumber;
+    const invalid = !minMembers.validity.valid || !maxDistance.validity.valid;
+    clusterFiltersActive = Boolean(text || minMembers.value || maxDistance.value || invalid);
+    clear.disabled = !(search.value || clusterFiltersActive);
+
+    const exact = query ? catalog.filter(cluster => cluster.key === query) : [];
+    const named = !text ? catalog : exact.length ? exact
+      : query ? catalog.filter(cluster => cluster.key.includes(query)) : [];
+    selected = clusterFiltersActive && !invalid ? named.filter(cluster =>
+      (!Number.isFinite(minimum) || cluster.members >= minimum)
+      && (!Number.isFinite(maximum)
+        || (Number.isFinite(cluster.distance) && cluster.distance <= maximum))) : [];
+    view.signal("selectedClusters", clusterFiltersActive ? selected.map(cluster => cluster.name) : null);
+    tooltip.hide();
+    updateStatus();
     fitSelection();
     render();
     diagnostics.show(selected.length === 1 ? selected[0].name : null);
   }
 
-  search.addEventListener("input", () => {
-    window.clearTimeout(updateTimer);
-    updateTimer = window.setTimeout(updateSearch, 120);
-  });
+  for (const field of [search, minMembers, maxDistance]) {
+    field.addEventListener("input", () => {
+      window.clearTimeout(updateTimer);
+      updateTimer = window.setTimeout(updateSearch, 120);
+    });
+  }
   clear.addEventListener("click", () => {
-    window.clearTimeout(updateTimer);
     search.value = "";
+    minMembers.value = "";
+    maxDistance.value = "";
     updateSearch();
     search.focus();
   });
@@ -363,8 +414,9 @@ async function startExplorer() {
     window.clearTimeout(updateTimer);
     tooltip.hide();
     frame = nextFrame;
-    const datasets = projectDatasets(sourceDatasets, frame);
+    const datasets = projectDatasets({...sourceDatasets, targets: matchingTois}, frame);
     catalog = clusterCatalog(datasets);
+    projectedTois = datasets.targets;
     for (const [name, rows] of Object.entries(datasets)) view.data(name, rows);
     view.signal("skyAxes", frame.axes);
     updateSearch();
@@ -375,6 +427,8 @@ async function startExplorer() {
   });
   targetsToggle.addEventListener("change", () => {
     view.signal("showTargets", targetsToggle.checked);
+    tooltip.hide();
+    updateStatus();
     render();
   });
   document.querySelector("#reset-view").addEventListener("click", () => {
@@ -391,6 +445,28 @@ async function startExplorer() {
     });
   }
 
+  fitTois.addEventListener("click", () => {
+    const bounds = {longitude: [Infinity, -Infinity], latitude: [Infinity, -Infinity]};
+    for (const row of projectedTois) {
+      expandBounds(bounds.longitude, row.longitude ?? row.ra);
+      expandBounds(bounds.latitude, row.latitude ?? row.dec);
+    }
+    setDomain(
+      paddedDomain([bounds], "longitude", frame.longitudeDomain),
+      paddedDomain([bounds], "latitude", latitudeDomain),
+    );
+    tooltip.hide();
+    render();
+  });
+
+  createToiCatalog(targets, matches => {
+    matchingTois = matches;
+    projectedTois = projectRows(matches, frame);
+    view.data("targets", projectedTois);
+    tooltip.hide();
+    updateStatus();
+    render();
+  });
   updateSearch();
   controls.disabled = false;
 }

@@ -18,11 +18,11 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="assets/explorer.css?v=diagnostics">
+  <link rel="stylesheet" href="assets/explorer.css?v=filters">
   <script defer src="https://cdn.jsdelivr.net/npm/vega@6"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-embed@7"></script>
-  <script type="module" src="assets/explorer.js?v=diagnostics"></script>
+  <script type="module" src="assets/explorer.js?v=filters"></script>
 </head>
 <body>
   <main>
@@ -40,15 +40,52 @@
       <h2 id="sky-heading" class="visually-hidden">Interactive sky plot</h2>
       <fieldset id="controls" class="controls" disabled>
         <legend class="visually-hidden">Sky plot controls</legend>
-        <div class="search">
-          <label for="cluster-search">Cluster name</label>
-          <div class="search-row">
-            <input type="search" id="cluster-search" list="cluster-names"
-              placeholder="e.g. NGC 2516" autocomplete="off" spellcheck="false">
-            <datalist id="cluster-names"></datalist>
-            <button type="button" id="clear-search" disabled>Clear</button>
+        <details class="catalog-filter-panel" id="catalog-filter-panel" open>
+          <summary>Cluster and TOI filters</summary>
+          <div class="catalog-filters">
+            <fieldset class="filter-group" id="cluster-filters">
+              <legend>Clusters</legend>
+              <div class="filter-fields">
+                <div class="search">
+                  <label for="cluster-search">Cluster name</label>
+                  <input type="search" id="cluster-search" list="cluster-names"
+                    placeholder="e.g. NGC 2516" autocomplete="off" spellcheck="false">
+                  <datalist id="cluster-names"></datalist>
+                </div>
+                <div class="filter-field">
+                  <label for="min-members">Min. members</label>
+                  <input id="min-members" type="number" min="0" step="1" placeholder="Any">
+                </div>
+                <div class="filter-field">
+                  <label for="max-cluster-distance">Max. distance (pc)</label>
+                  <input id="max-cluster-distance" type="number" min="0" step="any" placeholder="Any">
+                </div>
+                <button type="button" id="clear-search" aria-label="Clear cluster filters" disabled>Clear</button>
+              </div>
+            </fieldset>
+
+            <fieldset class="filter-group" id="toi-filters" tabindex="-1">
+              <legend>TESS targets</legend>
+              <div class="filter-fields">
+                <div class="search">
+                  <label for="toi-search">TOI or TIC ID</label>
+                  <input id="toi-search" type="search" placeholder="e.g. 101.01" autocomplete="off">
+                </div>
+                <div class="filter-field disposition-field">
+                  <label for="toi-disposition">Disposition</label>
+                  <select id="toi-disposition">
+                    <option value="all">All</option>
+                  </select>
+                </div>
+                <div class="filter-field">
+                  <label for="max-tess-mag">Max. TESS mag</label>
+                  <input id="max-tess-mag" type="number" step="any" placeholder="Any">
+                </div>
+                <button type="button" id="clear-toi-filters" aria-label="Clear TOI filters" disabled>Clear</button>
+              </div>
+            </fieldset>
           </div>
-        </div>
+        </details>
 
         <div class="frame-control">
           <label for="sky-frame">Sky coordinates</label>
@@ -71,6 +108,7 @@
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
           <button type="button" id="reset-view">Reset view</button>
+          <button type="button" id="fit-tois" disabled>Fit TOIs</button>
         </div>
       </fieldset>
 
@@ -78,6 +116,7 @@
         <div class="chart-status">
           <p class="status" id="plot-status" role="status">Loading sky catalog…</p>
           <a id="diagnostics-link" href="#cluster-diagnostics" hidden>View cluster plots ↓</a>
+          <a id="toi-table-link" href="#toi-catalog">View TOI table ↓</a>
         </div>
         <p class="plot-help" id="plot-help"><span class="mouse-help">Hover for details.</span> <span class="touch-help">Tap for details.</span> Drag to pan. Use + and − to zoom.</p>
       </div>
@@ -90,6 +129,39 @@
         <p id="cluster-diagnostics-summary"></p>
       </header>
       <div id="cluster-diagnostics-plots"></div>
+    </section>
+    <section id="toi-catalog" class="toi-catalog" tabindex="-1" aria-labelledby="toi-heading">
+      <header class="catalog-header">
+        <div>
+          <h2 id="toi-heading">TESS Objects of Interest</h2>
+          <p id="toi-source">ExoFOP catalog</p>
+        </div>
+        <div class="catalog-links">
+          <a id="edit-toi-filters" href="#toi-filters">Edit filters ↑</a>
+          <a href="data/TOIs.csv?v=filters" download="TOIs.csv">Download CSV</a>
+        </div>
+      </header>
+      <p id="toi-result-summary" class="toi-result-summary" role="status">Loading targets…</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="toi-heading">
+        <table class="toi-table">
+          <thead>
+            <tr>
+              <th scope="col">TOI</th>
+              <th scope="col">TIC ID</th>
+              <th scope="col">Disposition</th>
+              <th scope="col" class="numeric">TESS mag</th>
+              <th scope="col" class="numeric">Period (days)</th>
+              <th scope="col">Modified (UTC)</th>
+            </tr>
+          </thead>
+          <tbody id="toi-rows"></tbody>
+        </table>
+      </div>
+      <nav class="table-pagination" aria-label="TOI table pages">
+        <button type="button" id="toi-previous" disabled>Previous</button>
+        <span id="toi-page">Page 1</span>
+        <button type="button" id="toi-next" disabled>Next</button>
+      </nav>
     </section>
   </main>
   <div id="object-tooltip" class="object-tooltip" role="tooltip" hidden>
