@@ -18,11 +18,11 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="assets/explorer.css?v=details2">
+  <link rel="stylesheet" href="assets/explorer.css?v=frames">
   <script defer src="https://cdn.jsdelivr.net/npm/vega@6"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-embed@7"></script>
-  <script defer src="assets/explorer.js?v=details"></script>
+  <script defer src="assets/explorer.js?v=frames"></script>
 </head>
 <body>
   <main>
@@ -48,6 +48,15 @@
             <datalist id="cluster-names"></datalist>
             <button type="button" id="clear-search" disabled>Clear</button>
           </div>
+        </div>
+
+        <div class="frame-control">
+          <label for="sky-frame">Sky coordinates</label>
+          <select id="sky-frame">
+            <option value="equatorial">Equatorial (RA / Dec)</option>
+            <option value="ecliptic">Ecliptic (J2000)</option>
+            <option value="galactic">Galactic</option>
+          </select>
         </div>
 
         <div class="layers" role="group" aria-label="Plot layers">
@@ -76,7 +85,10 @@
     <span class="object-kind"></span>
     <strong class="object-name" id="object-name"></strong>
     <button type="button" class="object-close" aria-label="Close object details" hidden>×</button>
-    <div class="object-coordinates"></div>
+    <div class="object-coordinates">
+      <div class="object-current-coordinates"></div>
+      <div class="object-equatorial-coordinates" hidden></div>
+    </div>
     <dl class="object-measurements"></dl>
     <p class="object-notes" hidden></p>
     <a class="object-link" target="_blank" rel="noopener" hidden>Open catalog entry</a>

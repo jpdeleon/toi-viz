@@ -119,7 +119,7 @@ main { padding: clamp(12px, 2.5vw, 32px); }
 
 .search { flex: 1 1 16rem; min-width: 0; }
 
-.search > label {
+.search > label, .frame-control > label {
   display: block;
   margin-bottom: 5px;
   font-size: 0.875rem;
@@ -132,9 +132,9 @@ main { padding: clamp(12px, 2.5vw, 32px); }
   gap: 8px;
 }
 
-input, button { font: inherit; }
+input, select, button { font: inherit; }
 
-input[type="search"], button {
+input[type="search"], select, button {
   min-height: 40px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -150,6 +150,9 @@ input[type="search"] {
 }
 
 input::placeholder { color: var(--secondary); }
+
+.frame-control { flex: 0 1 12rem; min-width: 0; }
+.frame-control select { width: 100%; padding: 6px 8px; }
 
 button {
   padding: 5px 10px;
@@ -246,6 +249,12 @@ button:not(:disabled):hover { border-color: var(--center); }
   font-variant-numeric: tabular-nums;
 }
 
+.object-equatorial-coordinates {
+  margin-top: 3px;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+
 .object-measurements {
   display: grid;
   gap: 5px;
@@ -320,6 +329,7 @@ button:not(:disabled):hover { border-color: var(--center); }
   .theme-switch { grid-area: 1 / 2; padding-inline: 8px; font-size: 0.8125rem; }
   .controls { gap: 10px 16px; }
   .search { flex-basis: 100%; }
+  .frame-control { flex: 1 1 12rem; }
   .layers { min-height: 28px; }
   #sky-plot {
     height: max(350px, calc(100vh - 330px));

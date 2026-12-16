@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["altair==6.4.0"]
+# dependencies = ["altair==6.4.0", "astropy==7.2.0"]
 # ///
 """Build the Pages chart from a Perren HTML export or the published chart JSON."""
 
@@ -11,6 +11,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 import altair as alt
+import numpy as np
+from astropy.coordinates import BarycentricMeanEcliptic, CartesianRepresentation, Galactic, ICRS
+from astropy.time import Time
 
 
 def read_datasets(source):
@@ -72,7 +75,41 @@ def read_datasets(source):
     }
 
 
+def coordinate_frames():
+    # Each transformed Cartesian basis vector is a column of the rotation matrix.
+    basis = ICRS(CartesianRepresentation(np.eye(3)))
+    return {
+        "equatorial": {
+            "axes": {"longitude": "Right ascension (°)", "latitude": "Declination (°)"},
+            "labels": ["RA", "Dec"],
+            "longitudeDomain": [0, 360],
+        },
+        "ecliptic": {
+            "axes": {"longitude": "Ecliptic longitude (°)", "latitude": "Ecliptic latitude (°)"},
+            "labels": ["λ", "β"],
+            "longitudeDomain": [-180, 180],
+            "rotation": basis.transform_to(BarycentricMeanEcliptic(equinox=Time("J2000")))
+            .cartesian.xyz.value.tolist(),
+        },
+        "galactic": {
+            "axes": {"longitude": "Galactic longitude (°)", "latitude": "Galactic latitude (°)"},
+            "labels": ["ℓ", "b"],
+            "longitudeDomain": [-180, 180],
+            "rotation": basis.transform_to(Galactic()).cartesian.xyz.value.tolist(),
+        },
+    }
+
+
+def sky_layer(name):
+    return alt.Chart(alt.NamedData(name=name)).transform_calculate(
+        sky_lon="isValid(datum.longitude) ? datum.longitude : datum.ra",
+        sky_lat="isValid(datum.latitude) ? datum.latitude : datum.dec",
+    )
+
+
 def build_chart(datasets):
+    frames = coordinate_frames()
+    axes = alt.param(name="skyAxes", value=frames["equatorial"]["axes"])
     selected = alt.param(name="selectedClusters", value=None)
     show_members = alt.param(name="showMembers", value=True)
     show_targets = alt.param(name="showTargets", value=True)
@@ -95,16 +132,20 @@ def build_chart(datasets):
     cluster_filter = "selectedClusters === null || indexof(selectedClusters, datum.name) >= 0"
 
     x = alt.X(
-        "ra:Q",
-        title="Right ascension (°)",
-        scale=alt.Scale(domain=[0, 360], nice=False),
-        axis=alt.Axis(tickCount=alt.ExprRef(expr="max(3, floor(width / 85))")),
+        "sky_lon:Q",
+        scale=alt.Scale(domain=frames["equatorial"]["longitudeDomain"], nice=False),
+        axis=alt.Axis(
+            title=frames["equatorial"]["axes"]["longitude"],
+            tickCount=alt.ExprRef(expr="max(3, floor(width / 85))"),
+        ),
     )
     y = alt.Y(
-        "dec:Q",
-        title="Declination (°)",
+        "sky_lat:Q",
         scale=alt.Scale(domain=[-90, 90], nice=False),
-        axis=alt.Axis(tickCount=alt.ExprRef(expr="max(3, floor(height / 55))")),
+        axis=alt.Axis(
+            title=frames["equatorial"]["axes"]["latitude"],
+            tickCount=alt.ExprRef(expr="max(3, floor(height / 55))"),
+        ),
     )
     motion = [
         alt.Tooltip("distance:Q", title="Distance (pc)", format=".1f"),
@@ -115,7 +156,7 @@ def build_chart(datasets):
     rv = alt.Tooltip("rv:Q", title="Radial velocity (km/s)", format=".1f")
 
     members = (
-        alt.Chart(alt.NamedData(name="members"))
+        sky_layer("members")
         .transform_filter(f"showMembers && ({cluster_filter})")
         .mark_circle(
             color=alt.ExprRef(expr="skyPalette.member"), opacity=0.55, size=14, clip=True
@@ -132,7 +173,7 @@ def build_chart(datasets):
         .add_params(sky_zoom)
     )
     targets = (
-        alt.Chart(alt.NamedData(name="targets"))
+        sky_layer("targets")
         .transform_filter("showTargets")
         .mark_circle(
             color=alt.ExprRef(expr="skyPalette.target"), size=18, clip=True, cursor="pointer"
@@ -151,7 +192,7 @@ def build_chart(datasets):
         )
     )
     centers = (
-        alt.Chart(alt.NamedData(name="centers"))
+        sky_layer("centers")
         .transform_filter(cluster_filter)
         .mark_point(
             shape="diamond",
@@ -173,13 +214,14 @@ def build_chart(datasets):
     return (
         alt.layer(members, targets, centers, datasets=datasets)
         .encode(x=x, y=y)
-        .add_params(selected, show_members, show_targets, palette)
+        .add_params(selected, show_members, show_targets, palette, axes)
         .properties(
             width="container",
             height="container",
             autosize=alt.AutoSizeParams(type="fit", contains="padding"),
             padding={"left": 7, "top": 12, "right": 15, "bottom": 5},
             background=alt.ExprRef(expr="skyPalette.background"),
+            usermeta={"frames": frames},
         )
         .configure(font="system-ui")
         .configure_axis(

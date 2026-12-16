@@ -2,13 +2,14 @@
 
 const controls = document.querySelector("#controls");
 const search = document.querySelector("#cluster-search");
+const frameSelect = document.querySelector("#sky-frame");
 const suggestions = document.querySelector("#cluster-names");
 const clear = document.querySelector("#clear-search");
 const membersToggle = document.querySelector("#show-members");
 const targetsToggle = document.querySelector("#show-targets");
 const status = document.querySelector("#plot-status");
-const fullRA = [0, 360];
-const fullDec = [-90, 90];
+const latitudeDomain = [-90, 90];
+const radians = Math.PI / 180;
 const count = new Intl.NumberFormat();
 
 const themeSwitch = document.querySelector("#theme-switch");
@@ -43,11 +44,12 @@ themeSwitch.addEventListener("click", () => {
   }
 });
 
-function createTooltip() {
+function createTooltip(currentFrame) {
   const tooltip = document.querySelector("#object-tooltip");
   const kind = tooltip.querySelector(".object-kind");
   const name = tooltip.querySelector(".object-name");
-  const coordinates = tooltip.querySelector(".object-coordinates");
+  const coordinates = tooltip.querySelector(".object-current-coordinates");
+  const equatorial = tooltip.querySelector(".object-equatorial-coordinates");
   const measurements = tooltip.querySelector(".object-measurements");
   const notes = tooltip.querySelector(".object-notes");
   const close = tooltip.querySelector(".object-close");
@@ -76,7 +78,11 @@ function createTooltip() {
     tooltip.dataset.kind = isTarget ? "target" : isMember ? "member" : "center";
     kind.textContent = isTarget ? "TESS target" : isMember ? "Cluster member" : "Cluster center";
     name.textContent = isTarget ? `TOI ${Number(datum.toi).toFixed(2)}` : datum.name;
-    coordinates.textContent = `RA ${decimal.format(datum.ra)}° · Dec ${decimal.format(datum.dec)}°`;
+    const frame = currentFrame();
+    const [lonLabel, latLabel] = frame.labels;
+    coordinates.textContent = `${lonLabel} ${decimal.format(datum.sky_lon)}° · ${latLabel} ${decimal.format(datum.sky_lat)}°`;
+    equatorial.hidden = !frame.rotation;
+    equatorial.textContent = `ICRS · RA ${decimal.format(datum.ra)}° · Dec ${decimal.format(datum.dec)}°`;
 
     const numeric = (value, unit) =>
       Number.isFinite(value) ? `${decimal.format(value)}${unit ? ` ${unit}` : ""}` : null;
@@ -153,6 +159,7 @@ function createTooltip() {
   }
 
   return {
+    hide,
     hover(_handler, event, item, value) {
       if (pinned) return;
       if (value == null || !item?.datum || event.buttons) {
@@ -173,20 +180,49 @@ function searchKey(text) {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+function projectDatasets(datasets, frame) {
+  // Keep the ICRS source untouched by Vega's dataflow and tuple identifiers.
+  const west = frame.longitudeDomain[0];
+  return Object.fromEntries(Object.entries(datasets).map(([name, rows]) => [
+    name,
+    rows.map(row => {
+      if (!frame.rotation || !Number.isFinite(row.ra) || !Number.isFinite(row.dec)) {
+        return {...row};
+      }
+      const ra = row.ra * radians;
+      const dec = row.dec * radians;
+      const x = Math.cos(dec) * Math.cos(ra);
+      const y = Math.cos(dec) * Math.sin(ra);
+      const z = Math.sin(dec);
+      const [u, v, w] = frame.rotation.map(([a, b, c]) => a * x + b * y + c * z);
+      const longitude = Math.atan2(v, u) / radians;
+      return {
+        ...row,
+        longitude: (longitude - west + 360) % 360 + west,
+        latitude: Math.atan2(w, Math.hypot(u, v)) / radians,
+      };
+    }),
+  ]));
+}
+
 function clusterCatalog({centers, members}) {
   const catalog = new Map();
   for (const row of [...centers, ...members]) {
     if (!catalog.has(row.name)) {
       catalog.set(row.name, {
         name: row.name, key: searchKey(row.name),
-        ra: [Infinity, -Infinity], dec: [Infinity, -Infinity], members: 0,
+        longitude: [Infinity, -Infinity], latitude: [Infinity, -Infinity], members: 0,
       });
     }
     const cluster = catalog.get(row.name);
-    for (const axis of ["ra", "dec"]) {
-      if (Number.isFinite(row[axis])) {
-        cluster[axis][0] = Math.min(cluster[axis][0], row[axis]);
-        cluster[axis][1] = Math.max(cluster[axis][1], row[axis]);
+    const coordinates = {
+      longitude: row.longitude ?? row.ra,
+      latitude: row.latitude ?? row.dec,
+    };
+    for (const [axis, value] of Object.entries(coordinates)) {
+      if (Number.isFinite(value)) {
+        cluster[axis][0] = Math.min(cluster[axis][0], value);
+        cluster[axis][1] = Math.max(cluster[axis][1], value);
       }
     }
   }
@@ -198,7 +234,7 @@ function clusterCatalog({centers, members}) {
 function paddedDomain(clusters, axis, full) {
   const lo = Math.min(...clusters.map(cluster => cluster[axis][0]));
   const hi = Math.max(...clusters.map(cluster => cluster[axis][1]));
-  if (!Number.isFinite(lo) || !Number.isFinite(hi) || (axis === "ra" && hi - lo > 180)) {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || (axis === "longitude" && hi - lo > 180)) {
     return full;
   }
   const pad = Math.max(1.5, (hi - lo) * 0.18);
@@ -212,20 +248,33 @@ function zoomDomain(domain, factor, full) {
 }
 
 async function startExplorer() {
-  const response = await fetch("assets/sky.json?v=details");
+  const response = await fetch("assets/sky.json?v=frames");
   if (!response.ok) throw new Error(`Chart request failed (${response.status})`);
   const spec = await response.json();
   const palette = spec.params.find(parameter => parameter.name === "skyPalette");
   palette.value = currentPalette();
-  const catalog = clusterCatalog(spec.datasets);
+  const sourceDatasets = spec.datasets;
+  const frames = spec.usermeta.frames;
+  let frame = frames[frameSelect.value];
+  spec.datasets = projectDatasets(sourceDatasets, frame);
+  spec.params.find(parameter => parameter.name === "skyAxes").value = frame.axes;
+  let catalog = clusterCatalog(spec.datasets);
   for (const {name} of catalog) suggestions.append(new Option(name, name));
 
-  const tooltip = createTooltip();
+  const tooltip = createTooltip(() => frame);
   const {view} = await vegaEmbed("#sky-plot", spec, {
     renderer: "canvas",
     tooltip: tooltip.hover,
     actions: {export: true, source: false, compiled: false, editor: false},
     loader: {target: "_blank"},
+    patch: vegaSpec => {
+      for (const axis of vegaSpec.axes) {
+        if (!axis.title) continue;
+        const coordinate = axis.scale === "x" ? "longitude" : "latitude";
+        axis.title = {signal: `skyAxes.${coordinate}`};
+      }
+      return vegaSpec;
+    },
   });
 
   let touchStart;
@@ -254,12 +303,16 @@ async function startExplorer() {
   let selected = [];
   let updateTimer;
 
-  function setDomain(ra, dec) {
-    view.signal("skyZoom_ra", ra.slice()).signal("skyZoom_dec", dec.slice());
+  function setDomain(longitude, latitude) {
+    view.signal("skyZoom_sky_lon", longitude.slice())
+      .signal("skyZoom_sky_lat", latitude.slice());
   }
 
   function fitSelection() {
-    setDomain(paddedDomain(selected, "ra", fullRA), paddedDomain(selected, "dec", fullDec));
+    setDomain(
+      paddedDomain(selected, "longitude", frame.longitudeDomain),
+      paddedDomain(selected, "latitude", latitudeDomain),
+    );
   }
 
   function render() {
@@ -299,6 +352,18 @@ async function startExplorer() {
     updateSearch();
     search.focus();
   });
+  frameSelect.addEventListener("change", () => {
+    const nextFrame = frames[frameSelect.value];
+    if (nextFrame === frame) return;
+    window.clearTimeout(updateTimer);
+    tooltip.hide();
+    frame = nextFrame;
+    const datasets = projectDatasets(sourceDatasets, frame);
+    catalog = clusterCatalog(datasets);
+    for (const [name, rows] of Object.entries(datasets)) view.data(name, rows);
+    view.signal("skyAxes", frame.axes);
+    updateSearch();
+  });
   membersToggle.addEventListener("change", () => {
     view.signal("showMembers", membersToggle.checked);
     render();
@@ -314,8 +379,8 @@ async function startExplorer() {
   for (const [id, factor] of [["zoom-in", 0.65], ["zoom-out", 1 / 0.65]]) {
     document.querySelector(`#${id}`).addEventListener("click", () => {
       setDomain(
-        zoomDomain(view.scale("x").domain(), factor, fullRA),
-        zoomDomain(view.scale("y").domain(), factor, fullDec),
+        zoomDomain(view.scale("x").domain(), factor, frame.longitudeDomain),
+        zoomDomain(view.scale("y").domain(), factor, latitudeDomain),
       );
       render();
     });

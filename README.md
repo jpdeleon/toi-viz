@@ -37,3 +37,10 @@ uv run scripts/build_explorer.py assets/sky.json assets/sky.json
 To import a new Perren notebook export, pass its standalone HTML file with
 embedded data as the first argument. The published layers use the same catalog
 snapshot as the previous Pages plot.
+
+
+The coordinate selector displays the same catalog in equatorial (ICRS),
+barycentric mean ecliptic (J2000), or Galactic coordinates. The build uses
+Astropy to generate the frame rotations. The browser applies them to the
+published ICRS positions. Ecliptic and Galactic longitudes are shown from
+−180° to +180°, centered on zero.
