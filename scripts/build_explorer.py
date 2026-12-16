@@ -76,6 +76,19 @@ def build_chart(datasets):
     selected = alt.param(name="selectedClusters", value=None)
     show_members = alt.param(name="showMembers", value=True)
     show_targets = alt.param(name="showTargets", value=True)
+    palette = alt.param(
+        name="skyPalette",
+        value={
+            "background": "#13213C",
+            "text": "#E7EFFC",
+            "labels": "#BCCBE4",
+            "axis": "#4D6287",
+            "grid": "#293C5D",
+            "center": "#80E0D0",
+            "member": "#79A7F4",
+            "target": "#F8BC79",
+        },
+    )
     sky_zoom = alt.selection_interval(
         name="skyZoom", encodings=["x", "y"], bind="scales"
     )
@@ -104,7 +117,9 @@ def build_chart(datasets):
     members = (
         alt.Chart(alt.NamedData(name="members"))
         .transform_filter(f"showMembers && ({cluster_filter})")
-        .mark_circle(color="#79A7F4", opacity=0.55, size=14, clip=True)
+        .mark_circle(
+            color=alt.ExprRef(expr="skyPalette.member"), opacity=0.55, size=14, clip=True
+        )
         .encode(
             tooltip=[
                 name,
@@ -119,7 +134,9 @@ def build_chart(datasets):
     targets = (
         alt.Chart(alt.NamedData(name="targets"))
         .transform_filter("showTargets")
-        .mark_circle(color="#F8BC79", size=18, clip=True, cursor="pointer")
+        .mark_circle(
+            color=alt.ExprRef(expr="skyPalette.target"), size=18, clip=True, cursor="pointer"
+        )
         .encode(
             href="url:N",
             opacity=alt.condition(
@@ -138,9 +155,9 @@ def build_chart(datasets):
         .transform_filter(cluster_filter)
         .mark_point(
             shape="diamond",
-            color="#80E0D0",
+            color=alt.ExprRef(expr="skyPalette.center"),
             filled=True,
-            stroke="#13213C",
+            stroke=alt.ExprRef(expr="skyPalette.background"),
             strokeWidth=0.8,
             opacity=1,
             size=66,
@@ -156,20 +173,21 @@ def build_chart(datasets):
     return (
         alt.layer(members, targets, centers, datasets=datasets)
         .encode(x=x, y=y)
-        .add_params(selected, show_members, show_targets)
+        .add_params(selected, show_members, show_targets, palette)
         .properties(
             width="container",
             height="container",
             autosize=alt.AutoSizeParams(type="fit", contains="padding"),
             padding={"left": 7, "top": 12, "right": 15, "bottom": 5},
+            background=alt.ExprRef(expr="skyPalette.background"),
         )
-        .configure(background="#13213C", font="system-ui")
+        .configure(font="system-ui")
         .configure_axis(
-            labelColor="#BCCBE4",
-            titleColor="#E7EFFC",
-            domainColor="#4D6287",
-            tickColor="#4D6287",
-            gridColor="#293C5D",
+            labelColor=alt.ExprRef(expr="skyPalette.labels"),
+            titleColor=alt.ExprRef(expr="skyPalette.text"),
+            domainColor=alt.ExprRef(expr="skyPalette.axis"),
+            tickColor=alt.ExprRef(expr="skyPalette.axis"),
+            gridColor=alt.ExprRef(expr="skyPalette.grid"),
             labelPadding=6,
             titlePadding=9,
             titleFontSize=12,

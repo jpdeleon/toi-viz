@@ -4,17 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TESS sky explorer</title>
-  <link rel="stylesheet" href="assets/explorer.css">
+  <script>
+    (() => {
+      let theme;
+      try {
+        theme = localStorage.getItem("toi-viz-theme");
+      } catch {
+        // The system preference still works when browser storage is unavailable.
+      }
+      if (theme !== "light" && theme !== "dark") {
+        theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/explorer.css?v=details">
   <script defer src="https://cdn.jsdelivr.net/npm/vega@6"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-embed@7"></script>
-  <script defer src="assets/explorer.js"></script>
+  <script defer src="assets/explorer.js?v=details"></script>
 </head>
 <body>
   <main>
     <header class="page-header">
-      <h1>TESS sky explorer</h1>
-      <p>Objects of Interest and open clusters from Perren et al. (2023)</p>
+      <div>
+        <h1>TESS sky explorer</h1>
+        <p>Objects of Interest and open clusters from Perren et al. (2023)</p>
+      </div>
+      <button type="button" id="theme-switch" class="theme-switch" role="switch" aria-checked="false">
+        <span class="theme-track" aria-hidden="true"></span>Dark mode
+      </button>
     </header>
 
     <section class="explorer" aria-labelledby="sky-heading">
@@ -48,10 +67,19 @@
 
       <div class="chart-header">
         <p class="status" id="plot-status" role="status">Loading sky catalog…</p>
-        <p class="plot-help" id="plot-help">Drag to pan. Scroll or use + and − to zoom.</p>
+        <p class="plot-help" id="plot-help"><span class="mouse-help">Hover for details.</span> <span class="touch-help">Tap for details.</span> Drag to pan. Use + and − to zoom.</p>
       </div>
       <div id="sky-plot" aria-describedby="plot-status plot-help"></div>
     </section>
   </main>
+  <div id="object-tooltip" class="object-tooltip" role="tooltip" hidden>
+    <span class="object-kind"></span>
+    <strong class="object-name" id="object-name"></strong>
+    <button type="button" class="object-close" aria-label="Close object details" hidden>×</button>
+    <div class="object-coordinates"></div>
+    <dl class="object-measurements"></dl>
+    <p class="object-notes" hidden></p>
+    <a class="object-link" target="_blank" rel="noopener" hidden>Open catalog entry</a>
+  </div>
 </body>
 </html>
