@@ -176,7 +176,7 @@ button:not(:disabled):hover { border-color: var(--center); }
 
 .layers label { cursor: pointer; }
 .layers input { margin: 0; accent-color: var(--center); }
-.key { display: inline-block; width: 8px; height: 8px; flex: none; }
+.layers .key { display: inline-block; width: 8px; height: 8px; flex: none; }
 .center { background: var(--center); transform: rotate(45deg); }
 .member { background: var(--member); border-radius: 50%; }
 .target { background: var(--target); border-radius: 50%; }
@@ -191,6 +191,8 @@ button:not(:disabled):hover { border-color: var(--center); }
 }
 
 .chart-header p { margin: 0; }
+.chart-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.chart-status a { color: var(--center); text-underline-offset: 3px; }
 .status { font-weight: 650; }
 .plot-help { color: var(--secondary); }
 .touch-help { display: none; }
@@ -302,6 +304,70 @@ button:not(:disabled):hover { border-color: var(--center); }
   padding-top: 8px;
   border-top: 1px solid var(--line);
   color: var(--secondary);
+}
+
+.cluster-diagnostics { margin-top: clamp(24px, 4vw, 48px); scroll-margin-top: 16px; }
+.diagnostics-header { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.diagnostics-header h2 {
+  margin: 0;
+  font: 400 clamp(1.6rem, 3vw, 2.4rem)/1.15 Georgia, serif;
+}
+
+.diagnostics-header p, .diagnostics-group > p {
+  margin: 5px 0 0;
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+
+.diagnostics-group { margin-top: 20px; }
+.diagnostics-group h3 { margin: 0; font-size: 1.1rem; }
+
+.diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.diagnostic-card {
+  min-width: 0;
+  min-height: 220px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.diagnostic-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 10px;
+  padding: 12px 12px 0;
+}
+
+.diagnostic-heading h4 { margin: 0; font-size: 0.9rem; }
+.diagnostic-heading span { color: var(--secondary); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.diagnostic-plot { width: 100%; min-width: 0; height: 185px; }
+.diagnostic-plot p { margin: 0; padding: 32px 12px; color: var(--secondary); font-size: 0.875rem; }
+
+#vg-tooltip-element.vg-tooltip {
+  color: var(--text);
+  background: var(--tooltip);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  z-index: 1100;
+}
+
+#vg-tooltip-element.vg-tooltip td { font-size: 0.8125rem; }
+#vg-tooltip-element.vg-tooltip td.key { color: var(--secondary); }
+
+@media (max-width: 840px) {
+  .diagnostics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 460px) {
+  .diagnostics-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .visually-hidden {

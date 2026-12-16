@@ -36,6 +36,7 @@ def read_datasets(source):
                 "dec": row["DE_ICRS"],
                 "gaia": str(row["GaiaDR3"]),
                 "distance": row["distance"],
+                "parallax": row["Plx"],
                 "pm_ra": row["pmRA"],
                 "pm_dec": row["pmDE"],
                 "rv": row["RV"],

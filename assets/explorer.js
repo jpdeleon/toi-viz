@@ -1,4 +1,4 @@
-"use strict";
+import {createClusterDiagnostics} from "./cluster-diagnostics.js?v=diagnostics";
 
 const controls = document.querySelector("#controls");
 const search = document.querySelector("#cluster-search");
@@ -248,13 +248,16 @@ function zoomDomain(domain, factor, full) {
 }
 
 async function startExplorer() {
-  const response = await fetch("assets/sky.json?v=frames");
+  const response = await fetch("assets/sky.json?v=diagnostics");
   if (!response.ok) throw new Error(`Chart request failed (${response.status})`);
   const spec = await response.json();
   const palette = spec.params.find(parameter => parameter.name === "skyPalette");
   palette.value = currentPalette();
   const sourceDatasets = spec.datasets;
   const frames = spec.usermeta.frames;
+  const diagnostics = createClusterDiagnostics(
+    sourceDatasets.members, frames.galactic.rotation, currentPalette,
+  );
   let frame = frames[frameSelect.value];
   spec.datasets = projectDatasets(sourceDatasets, frame);
   spec.params.find(parameter => parameter.name === "skyAxes").value = frame.axes;
@@ -294,6 +297,7 @@ async function startExplorer() {
 
   function applyChartTheme() {
     view.signal("skyPalette", currentPalette());
+    diagnostics.applyTheme();
     render();
   }
 
@@ -340,6 +344,7 @@ async function startExplorer() {
 
     fitSelection();
     render();
+    diagnostics.show(selected.length === 1 ? selected[0].name : null);
   }
 
   search.addEventListener("input", () => {

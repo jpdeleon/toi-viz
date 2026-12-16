@@ -44,3 +44,16 @@ barycentric mean ecliptic (J2000), or Galactic coordinates. The build uses
 Astropy to generate the frame rotations. The browser applies them to the
 published ICRS positions. Ecliptic and Galactic longitudes are shown from
 −180° to +180°, centered on zero.
+
+## Cluster diagnostics
+
+A search that identifies one cluster reveals the diagnostic panels below the
+map. The plots follow the pairings in `wakai.cluster.plot_rdp_pmrv` and
+`wakai.cluster.plot_xyz_uvw`. The parallax and radial-velocity panels show a
+density estimate with measurement ticks when the data support one, and
+histograms for sparse or constant samples.
+
+The published catalog includes the original Gaia parallax measurements. The
+Cartesian panels use inverse positive parallax for distance, with the catalog
+distance available as a fallback. UVW additionally requires both proper
+motions and a measured radial velocity. Each panel reports its own sample size.

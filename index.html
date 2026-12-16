@@ -18,11 +18,11 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="assets/explorer.css?v=frames">
+  <link rel="stylesheet" href="assets/explorer.css?v=diagnostics">
   <script defer src="https://cdn.jsdelivr.net/npm/vega@6"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/vega-embed@7"></script>
-  <script defer src="assets/explorer.js?v=frames"></script>
+  <script type="module" src="assets/explorer.js?v=diagnostics"></script>
 </head>
 <body>
   <main>
@@ -75,10 +75,21 @@
       </fieldset>
 
       <div class="chart-header">
-        <p class="status" id="plot-status" role="status">Loading sky catalog…</p>
+        <div class="chart-status">
+          <p class="status" id="plot-status" role="status">Loading sky catalog…</p>
+          <a id="diagnostics-link" href="#cluster-diagnostics" hidden>View cluster plots ↓</a>
+        </div>
         <p class="plot-help" id="plot-help"><span class="mouse-help">Hover for details.</span> <span class="touch-help">Tap for details.</span> Drag to pan. Use + and − to zoom.</p>
       </div>
       <div id="sky-plot" aria-describedby="plot-status plot-help"></div>
+    </section>
+
+    <section id="cluster-diagnostics" class="cluster-diagnostics" tabindex="-1" aria-labelledby="cluster-diagnostics-title" hidden>
+      <header class="diagnostics-header">
+        <h2 id="cluster-diagnostics-title"></h2>
+        <p id="cluster-diagnostics-summary"></p>
+      </header>
+      <div id="cluster-diagnostics-plots"></div>
     </section>
   </main>
   <div id="object-tooltip" class="object-tooltip" role="tooltip" hidden>
